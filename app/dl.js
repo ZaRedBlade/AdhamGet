@@ -25,7 +25,7 @@ function applyLang(){
 function render(v){
   cur=v;document.title=(v.Size>0?v.Progress.toFixed(0)+"% ":"")+(v.Name||"AdhamGet");
   $("#name").textContent=v.Name||v.URL;
-  const st=v.State==="error"?t("error")+": "+v.Err:t(v.State);
+  const st=(v.State==="error"?t("error")+": "+v.Err:t(v.State))+(v.Note?" — "+v.Note:"");
   $("#st").textContent=st;$("#rep").hidden=v.State!=="error";$("#size").textContent=v.Size>0?fmtB(v.Size):t("unknown");
   const pct=v.Size>0?v.Progress:(v.State==="done"?100:0);
   $("#rec").textContent=fmtB(v.Received)+(v.Size>0?" ("+pct.toFixed(2)+"%)":"");

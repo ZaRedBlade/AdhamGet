@@ -107,10 +107,28 @@ func ytdlpURL() string {
 	return base + "yt-dlp_linux"
 }
 
-func httpGetFile(ctx context.Context, src, dst string) error {
+// progressWriter reports bytes copied so the UI can show that a first-run download is moving.
+type progressWriter struct {
+	n, total int64
+	on       func(done, total int64)
+}
+
+func (p *progressWriter) Write(b []byte) (int, error) {
+	p.n += int64(len(b))
+	if p.on != nil {
+		p.on(p.n, p.total)
+	}
+	return len(b), nil
+}
+
+// httpGetFile downloads src to dst. It goes through the system proxy from the environment and
+// gives up when the connection stalls (no data for 60 s), not when the link is merely slow.
+func httpGetFile(ctx context.Context, src, dst string, on func(done, total int64)) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", src, nil)
 	req.Header.Set("User-Agent", "AdhamGet/"+Version)
-	c := &http.Client{Timeout: 10 * time.Minute}
+	c := &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: 60 * time.Second}}
 	resp, err := c.Do(req)
 	if err != nil {
 		return err
@@ -123,16 +141,55 @@ func httpGetFile(ctx context.Context, src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
+	stall := time.AfterFunc(60*time.Second, cancel)
+	defer stall.Stop()
+	pw := &progressWriter{total: resp.ContentLength, on: func(d, t int64) {
+		stall.Reset(60 * time.Second)
+		if on != nil {
+			on(d, t)
+		}
+	}}
+	if _, err := io.Copy(io.MultiWriter(f, pw), resp.Body); err != nil {
 		f.Close()
 		os.Remove(dst)
+		if ctx.Err() != nil {
+			return errors.New("the connection stalled while downloading " + filepath.Base(dst))
+		}
 		return err
+	}
+	if resp.ContentLength > 0 && pw.n != resp.ContentLength {
+		f.Close()
+		os.Remove(dst)
+		return errors.New("incomplete download of " + filepath.Base(dst))
 	}
 	return f.Close()
 }
 
+// noteProgress turns byte counts into a short bilingual status line.
+func noteProgress(set func(string), what string) func(done, total int64) {
+	if set == nil {
+		return nil
+	}
+	var last int64
+	return func(done, total int64) {
+		pct := int64(-1)
+		if total > 0 {
+			pct = done * 100 / total
+		}
+		if pct == last && pct >= 0 {
+			return
+		}
+		last = pct
+		if pct >= 0 {
+			set(fmt.Sprintf("تحضير %s (أول مرة فقط) / Preparing %s (first time only) %d%%", what, what, pct))
+		} else {
+			set(fmt.Sprintf("تحضير %s (أول مرة فقط) / Preparing %s (first time only) %d MB", what, what, done>>20))
+		}
+	}
+}
+
 // ensureYtdlp returns the yt-dlp path, downloading the official standalone build on first use.
-func (m *Manager) ensureYtdlp(ctx context.Context) (string, error) {
+func (m *Manager) ensureYtdlp(ctx context.Context, note func(string)) (string, error) {
 	toolMu.Lock()
 	defer toolMu.Unlock()
 	if p := findTool("yt-dlp", "ADHAMGET_YTDLP", m.dataDir); p != "" {
@@ -142,8 +199,12 @@ func (m *Manager) ensureYtdlp(ctx context.Context) (string, error) {
 	os.MkdirAll(bin, 0o755)
 	dst := filepath.Join(bin, exeName("yt-dlp"))
 	logInfo("downloading yt-dlp from %s", ytdlpURL())
-	if err := httpGetFile(ctx, ytdlpURL(), dst+".tmp"); err != nil {
+	if err := httpGetFile(ctx, ytdlpURL(), dst+".tmp", noteProgress(note, "yt-dlp")); err != nil {
 		return "", fmt.Errorf("yt-dlp is missing and could not be downloaded: %v", err)
+	}
+	if st, e := os.Stat(dst + ".tmp"); e != nil || st.Size() < 5<<20 {
+		os.Remove(dst + ".tmp")
+		return "", errors.New("yt-dlp download looks incomplete, check the connection and try again")
 	}
 	os.Chmod(dst+".tmp", 0o755)
 	if err := os.Rename(dst+".tmp", dst); err != nil {
@@ -155,10 +216,14 @@ func (m *Manager) ensureYtdlp(ctx context.Context) (string, error) {
 // ffmpegPath returns ffmpeg when present. On Windows it can be fetched once (see ensureFFmpeg).
 func (m *Manager) ffmpegPath() string { return findTool("ffmpeg", "ADHAMGET_FFMPEG", m.dataDir) }
 
-const ffmpegWinZip = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+// ffmpeg builds for Windows, about 120 MB and 180 MB zips; the first that works is used.
+var ffmpegWinZips = []string{
+	"https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+	"https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip",
+}
 
 // ensureFFmpeg downloads ffmpeg.exe on Windows if it is not installed. Other systems must install it.
-func (m *Manager) ensureFFmpeg(ctx context.Context) string {
+func (m *Manager) ensureFFmpeg(ctx context.Context, note func(string)) string {
 	if p := m.ffmpegPath(); p != "" {
 		return p
 	}
@@ -171,8 +236,17 @@ func (m *Manager) ensureFFmpeg(ctx context.Context) string {
 	os.MkdirAll(bin, 0o755)
 	zp := filepath.Join(bin, "ffmpeg.zip.tmp")
 	logInfo("downloading ffmpeg for merging video and audio")
-	if err := httpGetFile(ctx, ffmpegWinZip, zp); err != nil {
-		logWarn("ffmpeg download failed: %v", err)
+	var gerr error
+	for _, src := range ffmpegWinZips {
+		if gerr = httpGetFile(ctx, src, zp, noteProgress(note, "ffmpeg")); gerr == nil {
+			break
+		}
+		logWarn("ffmpeg download from %s failed: %v", src, gerr)
+		if ctx.Err() != nil {
+			return ""
+		}
+	}
+	if gerr != nil {
 		return ""
 	}
 	defer os.Remove(zp)
@@ -442,7 +516,7 @@ func (m *Manager) Probe(ctx context.Context, rawURL, referer string) (*VideoInfo
 	if isAdURL(u) {
 		return nil, errors.New("ignored: this link is an ad, not the video")
 	}
-	bin, err := m.ensureYtdlp(ctx)
+	bin, err := m.ensureYtdlp(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -570,7 +644,9 @@ func num(s string) float64 {
 
 // runVideo downloads with yt-dlp and mirrors its progress into the Download.
 func (m *Manager) runVideo(ctx context.Context, d *Download) {
-	bin, err := m.ensureYtdlp(ctx)
+	setNote := func(s string) { d.mu.Lock(); d.Note = s; d.mu.Unlock() }
+	bin, err := m.ensureYtdlp(ctx, setNote)
+	setNote("")
 	if err != nil {
 		if ctx.Err() == nil {
 			m.fail(d, err)
@@ -583,7 +659,12 @@ func (m *Manager) runVideo(ctx context.Context, d *Download) {
 	d.mu.Unlock()
 	ff := m.ffmpegPath()
 	if ff == "" && format != "audio" {
-		ff = m.ensureFFmpeg(ctx) // Windows only; empty elsewhere
+		ff = m.ensureFFmpeg(ctx, setNote) // Windows only; empty elsewhere
+		setNote("")
+		if ff == "" && runtime.GOOS == "windows" && ctx.Err() == nil {
+			logWarn("ffmpeg unavailable, downloading a single-file quality")
+			setNote("تعذر تحميل ffmpeg، سيتم تنزيل أفضل ملف جاهز / ffmpeg could not be downloaded, using the best ready-made file")
+		}
 	}
 	if ctx.Err() != nil {
 		return

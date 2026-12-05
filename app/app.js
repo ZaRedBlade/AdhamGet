@@ -52,7 +52,7 @@ function render(d){
       <td><div class="bar"><i style="width:${pct}%"></i></div><small class="num">${fmtB(v.Received)} · ${pct}%</small></td>
       <td class="num">${v.State==="downloading"?fmtB(v.Speed)+"/s":"-"}</td>
       <td class="num">${v.State==="downloading"?fmtT(v.ETA):"-"}</td>
-      <td class="st-${v.State}">${t(v.State)}${v.Err?" — "+esc(v.Err):""}${note}</td>
+      <td class="st-${v.State}">${t(v.State)}${v.Err?" — "+esc(v.Err):""}${v.Note?" — "+esc(v.Note):""}${note}</td>
       <td class="act">${acts}</td></tr>`;
   });
   rows.innerHTML=html;

@@ -180,3 +180,37 @@ func TestVideoPageSkipsAd(t *testing.T) {
 		t.Fatalf("downloaded the wrong clip, duration %q (main is 5s, ad is 3s)", out)
 	}
 }
+
+func TestHTTPGetFileProgressAndErrors(t *testing.T) {
+	body := strings.Repeat("x", 300000)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/missing" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path == "/short" { // promises more bytes than it sends
+			w.Header().Set("Content-Length", "1000")
+			w.Write([]byte("abc"))
+			return
+		}
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	var last int64
+	if err := httpGetFile(context.Background(), srv.URL+"/ok", filepath.Join(dir, "a"), func(d, tot int64) { last = d }); err != nil {
+		t.Fatal(err)
+	}
+	if last != int64(len(body)) {
+		t.Fatalf("progress ended at %d", last)
+	}
+	if httpGetFile(context.Background(), srv.URL+"/missing", filepath.Join(dir, "b"), nil) == nil {
+		t.Fatal("404 must fail")
+	}
+	if httpGetFile(context.Background(), srv.URL+"/short", filepath.Join(dir, "c"), nil) == nil {
+		t.Fatal("truncated body must fail")
+	}
+	if fileExists(filepath.Join(dir, "c")) {
+		t.Fatal("partial file left behind")
+	}
+}

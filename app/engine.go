@@ -51,6 +51,7 @@ type Download struct {
 	bytes  int64 // atomic counter for speed
 	last   int64
 
+	Note       string  // short status shown next to the state (not saved)
 	lastStream float64 // video: bytes of the stream yt-dlp reported last
 }
 
@@ -752,6 +753,7 @@ type View struct {
 	Conns                          int
 	Ranges                         bool
 	Segs                           []Seg
+	Note                           string
 }
 
 func (d *Download) View() View {
@@ -765,7 +767,7 @@ func (d *Download) View() View {
 		rec = d.Size
 	}
 	v := View{ID: d.ID, URL: d.URL, Name: d.Name, Dir: d.Dir, State: d.State, Err: d.Err,
-		Size: d.Size, Received: rec, Speed: d.Speed, Conns: len(d.Segs), Ranges: d.Ranges, ETA: -1}
+		Size: d.Size, Received: rec, Speed: d.Speed, Conns: len(d.Segs), Ranges: d.Ranges, ETA: -1, Note: d.Note}
 	v.Segs = append([]Seg(nil), d.Segs...)
 	if d.Size > 0 {
 		v.Progress = float64(rec) / float64(d.Size) * 100
