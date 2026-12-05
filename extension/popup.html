@@ -1,10 +1,19 @@
 <!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>
-body{width:300px;font:14px "Segoe UI",Tahoma,sans-serif;margin:0;padding:12px;background:#0f1720;color:#e8eef5}
-h3{margin:0 0 8px}button{width:100%;padding:8px;margin-top:6px;border:0;border-radius:7px;background:#2f9bff;color:#fff;font:inherit;cursor:pointer}
-input{width:100%;box-sizing:border-box;padding:7px;border-radius:7px;border:1px solid #243344;background:#0b121a;color:#e8eef5;direction:ltr}
-#s{margin-top:8px;color:#8fa3b8;font-size:12px}</style></head><body>
+body{width:340px;font:14px "Segoe UI",Tahoma,sans-serif;margin:0;padding:12px;background:#0f1720;color:#e8eef5}
+h3{margin:0 0 8px}h4{margin:12px 0 6px;font-size:13px;color:#8fa3b8}button{width:100%;padding:8px;margin-top:6px;border:0;border-radius:7px;background:#2f9bff;color:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+input,select{width:100%;box-sizing:border-box;padding:7px;border-radius:7px;border:1px solid #243344;background:#0b121a;color:#e8eef5;direction:ltr}
+.row{background:#16222f;border-radius:8px;padding:8px;margin-top:6px}.nm{direction:ltr;text-align:left;word-break:break-all;font-size:12px}
+.meta{color:#8fa3b8;font-size:11px;margin-top:2px}.sec{background:#1f2e3e}
+#s{margin-top:8px;color:#8fa3b8;font-size:12px}#vs{color:#8fa3b8;font-size:12px}</style></head><body>
 <h3>AdhamGet <small style="color:#8fa3b8;font-weight:400">· أدهم الزرقاني</small></h3>
+<div id="vid" hidden>
+  <h4>فيديو هذه الصفحة / Video on this page</h4>
+  <div id="vlist"></div>
+  <div id="vs"></div>
+</div>
+<h4>رابط / Link</h4>
 <input id="u" placeholder="https://...">
 <button id="go">تنزيل الرابط / Download link</button>
-<button id="pg" style="background:#1f2e3e">تنزيل الصفحة الحالية / Current page</button>
+<button id="pg" class="sec">تنزيل الصفحة الحالية / Current page</button>
 <div id="s"></div><script src="popup.js"></script></body></html>

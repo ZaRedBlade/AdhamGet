@@ -1,12 +1,57 @@
 {
   "manifest_version": 3,
   "name": "AdhamGet",
-  "version": "1.1.0",
-  "description": "Send links to AdhamGet download manager (by Adham Elzorkani) / أرسل الروابط إلى AdhamGet",
-  "permissions": ["contextMenus", "notifications", "activeTab"],
-  "host_permissions": ["http://127.0.0.1:6412/*"],
-  "background": { "scripts": ["background.js"] },
-  "action": { "default_title": "AdhamGet", "default_popup": "popup.html", "default_icon": {"16": "icon16.png", "48": "icon48.png", "128": "icon128.png"} },
-  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
-  "browser_specific_settings": { "gecko": { "id": "adhamget@adham.local", "strict_min_version": "115.0" } }
+  "version": "1.2.0",
+  "description": "Send links and page videos to AdhamGet download manager (by Adham Elzorkani), ads are skipped / أرسل الروابط والفيديوهات إلى AdhamGet",
+  "permissions": [
+    "contextMenus",
+    "notifications",
+    "activeTab",
+    "webRequest",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:6412/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "adrules.js",
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_title": "AdhamGet",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "adhamget@adham.local",
+      "strict_min_version": "115.0"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "adrules.js",
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
 }

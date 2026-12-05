@@ -24,7 +24,7 @@ rm -rf "$ROOT/installer/payload" && mkdir -p "$ROOT/installer/payload/extension"
 cp "$ROOT/assets/adhamget.ico" "$ROOT/installer/payload/"
 mkdir -p "$ROOT/installer/payload/extension/chromium" "$ROOT/installer/payload/extension/firefox"
 EXT="$ROOT/extension"
-for f in background.js popup.html popup.js icon16.png icon48.png icon128.png; do
+for f in background.js adrules.js content.js popup.html popup.js icon16.png icon48.png icon128.png; do
   cp "$EXT/$f" "$ROOT/installer/payload/extension/chromium/"; cp "$EXT/$f" "$ROOT/installer/payload/extension/firefox/"
 done
 cp "$EXT/manifest.json" "$ROOT/installer/payload/extension/chromium/manifest.json"
