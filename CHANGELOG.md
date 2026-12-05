@@ -2,7 +2,18 @@
 
 What changed in each version and why. Dates come from the git history. Anything not tested is said so.
 
-## Unreleased (2026-12-03, source only)
+## Unreleased: video downloads, app 1.3.0 and extension 1.2.0 (2026-12-05, source only, not released)
+
+Added
+- **Video from a page link.** Add download > paste a page link (YouTube or any site yt-dlp reads) > "Find video" > pick a quality. The real video is offered and downloaded with yt-dlp; ffmpeg joins video and audio for HD. On Windows both tools are fetched on first use. On Linux/macOS, install ffmpeg yourself for HD (without it only ready-made file qualities are listed).
+- **Ads are never offered.** Ad servers and ad paths are refused (doubleclick, IMA, VAST, /ads/, preroll and similar). On pages with several players the ad creatives are dropped and the real video is chosen; a clip of 30 seconds or less next to a much longer one is flagged.
+- **Extension 1.2.0 finds the video on the page.** The toolbar badge counts real videos. The popup lists direct files (mp4, webm), HLS and DASH streams it saw, and a "page video" row that asks the app for qualities. Players inside ad containers (YouTube ad-showing, IMA, video-ads, JW Player, Video.js and others) and files they play are skipped.
+- Settings: "Browser cookies" for sites that ask for a login or a bot check (passes the browser's cookies to yt-dlp).
+- `adhamget -video <page link> [-q h720]` downloads a video from the command line.
+
+Tested: see the README section "Video downloads". Not tested: YouTube end to end (blocked from the test server by YouTube's bot check), Windows, Firefox.
+
+## Also unreleased (2026-12-03, source only)
 
 Added
 - "Problem? Email" with Adham's address in the app footer and in the download window when a download fails, in Arabic and English. The installer README has it too.

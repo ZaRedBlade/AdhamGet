@@ -22,6 +22,14 @@ The download window (new in 1.2), one per download. Screenshot from Linux; not y
 - Real log file with rotation (see Logs below).
 - Installer for Windows with Start menu and desktop shortcuts and an uninstaller. No admin rights needed.
 
+## Video downloads (new, not released yet)
+
+Paste a page link in Add download and press "Find video", or open a page with the extension installed and click the toolbar icon. For YouTube and other sites the app uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) to read the page's real player data, so the video you get is the video, never an ad. Direct files and HLS/DASH streams the extension sees on the network are listed too.
+
+How ads are kept out: ad servers and ad paths are refused by address; players inside ad containers are skipped by the extension; on a page with several players the ad creatives are dropped before anything is offered. Honest limits: an ad stitched into the same stream as the video on the server side (some live and HLS streams) cannot be told apart, and an ad with a harmless address, outside any ad container, on a page with no other signal can still be listed.
+
+Quality above what a single file offers (most YouTube HD) needs ffmpeg to join video and audio. On Windows the app downloads ffmpeg once; elsewhere install it. If a site says "sign in" or "not a bot", pick your browser under Settings > Browser cookies.
+
 ## Install (Windows)
 
 1. Download `AdhamGet-<version>.zip` from the Releases page and unzip it.
@@ -50,6 +58,8 @@ go build -o adhamget . # runs on Linux/macOS too, handy for development
 ## Tested and not tested
 
 Tested (automated, on Linux): segmented download with hash check, pause and resume, resume after restarting the manager, dropped connections, servers without Range support, errors, the queue limit, the API guard, edit link on a dead link (continues instead of restarting) and on a different file (restarts), and the logger. A 27.5 MB file was also downloaded over HTTPS with 8 connections and matched a curl download byte for byte.
+
+Video downloads: tested on Linux with local pages (ad player plus main player, direct mp4, HLS), the real yt-dlp, and headless Chrome with the extension loaded (`extension/test/e2e.js`). YouTube itself was not downloaded in testing because YouTube blocked the test server with a bot check.
 
 Not tested on a real Windows machine: running the installer, shortcuts and uninstall, the app window in Edge/Chrome, start with Windows, the embedded icon, and loading the extension in each browser. See [docs/DEVLOG.md](docs/DEVLOG.md) for details and the design decisions.
 

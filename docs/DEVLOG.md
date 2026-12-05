@@ -50,6 +50,12 @@ Automated tests run on Linux with `go test -race`. A 27.5 MB real file over HTTP
 
 Not verified on Windows (no Windows machine was available): installer run, shortcuts, uninstall, the Edge/Chrome app window, start with Windows, the embedded icon, extension loading in each browser, and behaviour of Windows file locking during rename.
 
+## 1.3: video downloads
+
+Why yt-dlp and not "sniff the network": YouTube and most big sites never expose a plain file URL. They stream separate video and audio pieces behind signed, short lived addresses, and the player swaps in ad streams on the same element. Only something that reads the player data (yt-dlp) gets the real video reliably, and it extracts the main video by construction, so ads are not in its result. Network sniffing in the extension still covers ordinary sites that serve a plain mp4, HLS or DASH file, where it is faster (the app's segmented engine) and needs no extra tool.
+
+Ad handling is layered: refuse by address (app and extension share the same rules), skip players in ad containers (extension), drop ad entries on multi-player pages (app), and flag very short clips next to a long one. `yt-dlp` runs with `--ignore-config --no-exec`, the URL goes after `--`, and the format selector is built from a fixed set, never from request text.
+
 ## Not built
 
-Capturing every browser download automatically, grabbing video from streaming sites, scheduling, speed limits, and proxies beyond the system proxy settings.
+Capturing every browser download automatically, scheduling, speed limits, and proxies beyond the system proxy settings.

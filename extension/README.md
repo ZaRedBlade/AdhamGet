@@ -21,3 +21,7 @@ Right-click a link, image, video or page and choose "Download with AdhamGet", or
 
 ## Version 1.1.0
 Clearer error messages (app not running, link not supported, app not responding), a timeout with one retry, and a popup that works in Firefox. Only http and https links can be sent.
+
+## Version 1.2.0
+Finds the video on the page and offers it in the popup (badge shows how many). Ad players and ad files are skipped. The extension now asks for access to all sites and web requests so it can see media files; it only keeps a list per tab in session storage and sends nothing anywhere except to the AdhamGet app on this computer.
+Test: `node extension/test/e2e.js` (needs Chrome, a built app at /tmp/ag and test pages, see the file header).
