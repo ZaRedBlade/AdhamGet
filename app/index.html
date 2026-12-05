@@ -32,7 +32,14 @@
   <p data-i="addHelp"></p>
   <textarea id="urls" dir="ltr" rows="5" placeholder="https://example.com/file.zip"></textarea>
   <label><span data-i="conns"></span> <input id="addConns" type="number" min="1" max="32" value="8"></label>
-  <div class="btns"><button id="addGo" class="primary" value="x" data-i="start"></button><button value="cancel" data-i="cancel"></button></div>
+  <div id="vBox" hidden>
+    <p id="vTitle" class="vt"></p>
+    <label id="vOthersL"><span data-i="vOther"></span> <select id="vOthers"></select></label>
+    <label><span data-i="vQuality"></span> <select id="vQ"></select></label>
+    <p id="vNote" class="vn"></p>
+  </div>
+  <p id="vMsg" class="vn"></p>
+  <div class="btns"><button id="addGo" class="primary" value="x" data-i="start"></button><button id="vFind" type="button" data-i="vFind"></button><button id="vGo" class="primary" value="x" hidden data-i="vGo"></button><button value="cancel" data-i="cancel"></button></div>
 </form></dialog>
 
 <dialog id="dSet"><form method="dialog">
@@ -41,6 +48,7 @@
   <label><span data-i="conns"></span><input id="sConns" type="number" min="1" max="32"></label>
   <label><span data-i="maxc"></span><input id="sMax" type="number" min="1" max="10"></label>
   <label class="chk"><input id="sPopup" type="checkbox"><span data-i="popup"></span></label>
+  <label><span data-i="cookies"></span><select id="sCookies"><option value="none" data-i="cookiesNone"></option><option>chrome</option><option>edge</option><option>firefox</option><option>brave</option></select></label>
   <div class="btns"><button id="setGo" class="primary" value="x" data-i="save"></button><button value="cancel" data-i="cancel"></button></div>
 </form></dialog>
 <dialog id="dEdit"><form method="dialog">

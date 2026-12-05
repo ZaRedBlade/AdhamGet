@@ -45,3 +45,5 @@ body.dl{display:block;height:auto;min-height:100vh;padding:14px 16px}
 .kv .num{direction:ltr;unicode-bidi:isolate;justify-self:start}
 .conn td.num{direction:ltr;text-align:right}html[dir=ltr] .conn td.num{text-align:left}
 .dl .pct{text-align:center}
+
+.vt{font-weight:600;margin:8px 0}.vn{color:#8fa3b8;font-size:12px;margin:4px 0}dialog select{width:100%;padding:6px;margin-top:4px;border-radius:7px;border:1px solid #243344;background:#0b121a;color:#e8eef5}
