@@ -22,6 +22,13 @@ echo "== app"
 rm -rf "$ROOT/installer/payload" && mkdir -p "$ROOT/installer/payload/extension"
 (cd "$ROOT/app" && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w" -o ../installer/payload/AdhamGet.exe .)
 cp "$ROOT/assets/adhamget.ico" "$ROOT/installer/payload/"
+# yt-dlp.exe is bundled so the first video download does not depend on a download. ffmpeg (about 120 MB) is fetched by the app on first use.
+YTD="$ROOT/dist/cache/yt-dlp.exe"
+if [ ! -s "$YTD" ]; then
+  mkdir -p "$ROOT/dist/cache"
+  curl -fL --retry 3 -o "$YTD" https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe
+fi
+cp "$YTD" "$ROOT/installer/payload/yt-dlp.exe"
 mkdir -p "$ROOT/installer/payload/extension/chromium" "$ROOT/installer/payload/extension/firefox"
 EXT="$ROOT/extension"
 for f in background.js adrules.js content.js popup.html popup.js icon16.png icon48.png icon128.png; do
@@ -31,8 +38,11 @@ cp "$EXT/manifest.json" "$ROOT/installer/payload/extension/chromium/manifest.jso
 cp "$EXT/manifest.firefox.json" "$ROOT/installer/payload/extension/firefox/manifest.json"
 
 echo "== installer"
-rm -rf "$OUT" && mkdir -p "$OUT/Extension" "$OUT/Source"
+rm -rf "$OUT" && mkdir -p "$OUT/Extension" "$OUT/Source" "$OUT/Portable"
 (cd "$ROOT/installer" && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w" -o "$OUT/AdhamGet-Setup.exe" .)
+
+echo "== portable (no install: run AdhamGet.exe)"
+cp "$ROOT/installer/payload/AdhamGet.exe" "$ROOT/installer/payload/yt-dlp.exe" "$OUT/Portable/"
 
 echo "== package"
 cp -r "$ROOT/installer/payload/extension/chromium" "$OUT/Extension/Chrome-Edge-Brave"

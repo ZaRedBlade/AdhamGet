@@ -33,3 +33,4 @@ Problem? Email Elbrensh9@gmail.com with the error text, your browser and Windows
 English quick start: run AdhamGet-Setup.exe, open AdhamGet from the Start menu, load the extension
 from the Extension folder (see steps above). Source code is in the Source folder
 (Go 1.21+; GOOS=windows go build).
+- ffmpeg for HD video is downloaded by the app the first time you merge video and audio (about 120 MB); yt-dlp is included.
