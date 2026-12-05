@@ -41,23 +41,29 @@ type Download struct {
 	Revalidate bool      `json:"revalidate,omitempty"`
 	Speed      float64   `json:"speed"`
 	Received   int64     `json:"received"`
+	Kind       string    `json:"kind,omitempty"`   // "video": downloaded through yt-dlp
+	Entry      int       `json:"entry,omitempty"`  // video: item number on a page with several videos
+	Format     string    `json:"format,omitempty"` // video quality choice (h720, best, audio)
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	bytes  int64 // atomic counter for speed
 	last   int64
+
+	lastStream float64 // video: bytes of the stream yt-dlp reported last
 }
 
 func (d *Download) Path() string { return filepath.Join(d.Dir, d.Name) }
 func (d *Download) part() string { return d.Path() + ".agpart" }
 
 type Settings struct {
-	Dir           string `json:"dir"`
-	Connections   int    `json:"connections"`
-	MaxConcurrent int    `json:"maxConcurrent"`
-	Lang          string `json:"lang"`
-	Popup         string `json:"popup"` // "off" disables the per-download window; anything else means on
+	Dir            string `json:"dir"`
+	Connections    int    `json:"connections"`
+	MaxConcurrent  int    `json:"maxConcurrent"`
+	Lang           string `json:"lang"`
+	CookiesBrowser string `json:"cookiesBrowser"` // browser whose cookies yt-dlp may use (login or bot checks)
+	Popup          string `json:"popup"`          // "off" disables the per-download window; anything else means on
 }
 
 type Manager struct {
@@ -99,6 +105,9 @@ func (m *Manager) load() {
 			if s.Lang != "" {
 				m.settings.Lang = s.Lang
 			}
+			if browserNames[s.CookiesBrowser] {
+				m.settings.CookiesBrowser = s.CookiesBrowser
+			}
 		}
 	}
 	b, err := os.ReadFile(m.stateFile())
@@ -127,6 +136,7 @@ func (m *Manager) save() {
 		c := &Download{ID: d.ID, URL: d.URL, Name: d.Name, Dir: d.Dir, Size: d.Size, Ranges: d.Ranges,
 			Segs: append([]Seg(nil), d.Segs...), State: d.State, Err: d.Err, Added: d.Added, Conns: d.Conns, Referer: d.Referer}
 		c.Revalidate = d.Revalidate
+		c.Kind, c.Format, c.Entry = d.Kind, d.Format, d.Entry
 		d.mu.Unlock()
 		list = append(list, c)
 	}
@@ -159,6 +169,11 @@ func (m *Manager) SetSettings(s Settings) {
 	}
 	if s.Popup == "on" || s.Popup == "off" {
 		m.settings.Popup = s.Popup
+	}
+	if s.CookiesBrowser == "none" { // "" means unchanged, so other settings posts keep it
+		m.settings.CookiesBrowser = ""
+	} else if browserNames[s.CookiesBrowser] {
+		m.settings.CookiesBrowser = s.CookiesBrowser
 	}
 	m.mu.Unlock()
 	m.SaveSettings()
@@ -483,6 +498,10 @@ func (m *Manager) run(ctx context.Context, d *Download) {
 	defer m.schedule()
 	defer m.save()
 	os.MkdirAll(d.Dir, 0o755)
+	if d.Kind == "video" {
+		m.runVideo(ctx, d)
+		return
+	}
 
 	d.mu.Lock()
 	needProbe := d.Name == "" || len(d.Segs) == 0

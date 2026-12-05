@@ -114,6 +114,53 @@ func NewServer(m *Manager) http.Handler {
 		}
 		writeJSON(w, map[string]any{"ok": true, "ids": ids})
 	})
+	mux.HandleFunc("/api/video/probe", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			URL     string `json:"url"`
+			Referer string `json:"referer"`
+		}
+		if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req) != nil {
+			http.Error(w, "bad json", 400)
+			return
+		}
+		info, err := m.Probe(r.Context(), req.URL, req.Referer)
+		if err != nil {
+			logWarn("video probe failed url=%s err=%v", sanitizeURL(req.URL), err)
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, info)
+	})
+	mux.HandleFunc("/api/video/add", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			URL     string `json:"url"`
+			Referer string `json:"referer"`
+			Format  string `json:"format"`
+			Title   string `json:"title"`
+			Size    int64  `json:"size"`
+			Entry   int    `json:"entry"`
+			Show    bool   `json:"show"`
+		}
+		if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req) != nil {
+			http.Error(w, "bad json", 400)
+			return
+		}
+		if req.Format == "" {
+			req.Format = "best"
+		}
+		d, err := m.AddVideo(req.URL, req.Referer, req.Format, req.Title, req.Size, req.Entry)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if req.Show && time.Now().Unix()-atomic.LoadInt64(&lastUI) > 5 {
+			go openUI()
+		}
+		if m.Settings().Popup != "off" {
+			go showDownloadWindow(d.ID)
+		}
+		writeJSON(w, map[string]any{"ok": true, "ids": []string{d.ID}})
+	})
 	mux.HandleFunc("/api/action", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			ID, Action string
