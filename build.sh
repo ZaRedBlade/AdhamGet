@@ -28,7 +28,7 @@ if [ ! -s "$YTD" ]; then
   mkdir -p "$ROOT/dist/cache"
   curl -fL --retry 3 -o "$YTD" https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe
 fi
-cp "$YTD" "$ROOT/installer/payload/yt-dlp.exe"
+[ "${SLIM:-0}" = 1 ] || cp "$YTD" "$ROOT/installer/payload/yt-dlp.exe"  # SLIM=1: leave it out, the app downloads it on first use (zip stays small)
 mkdir -p "$ROOT/installer/payload/extension/chromium" "$ROOT/installer/payload/extension/firefox"
 EXT="$ROOT/extension"
 for f in background.js adrules.js content.js popup.html popup.js icon16.png icon48.png icon128.png; do
@@ -42,7 +42,8 @@ rm -rf "$OUT" && mkdir -p "$OUT/Extension" "$OUT/Source" "$OUT/Portable"
 (cd "$ROOT/installer" && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w" -o "$OUT/AdhamGet-Setup.exe" .)
 
 echo "== portable (no install: run AdhamGet.exe)"
-cp "$ROOT/installer/payload/AdhamGet.exe" "$ROOT/installer/payload/yt-dlp.exe" "$OUT/Portable/"
+cp "$ROOT/installer/payload/AdhamGet.exe" "$OUT/Portable/"
+[ -f "$ROOT/installer/payload/yt-dlp.exe" ] && cp "$ROOT/installer/payload/yt-dlp.exe" "$OUT/Portable/"
 
 echo "== package"
 cp -r "$ROOT/installer/payload/extension/chromium" "$OUT/Extension/Chrome-Edge-Brave"
