@@ -64,7 +64,9 @@ jobs:
             $act = Invoke-WebRequest http://127.0.0.1:6412/activate -UseBasicParsing
             if ($act.StatusCode -ne 200) { throw "activation page $($act.StatusCode)" }
             if ($act.Content -notmatch 'كود الجهاز') { throw "activation page has no device code" }
-            if ($act.Content -notmatch [regex]::Escape($st.machine_code)) { throw "activation page device code differs" }
+            $lic = Invoke-RestMethod http://127.0.0.1:6412/api/licence
+            if ($lic.machine_code -ne $st.machine_code) { throw "api device code differs: $($lic.machine_code) vs $($st.machine_code)" }
+            if ($lic.licence.ok) { throw "api says licensed on a fresh install" }
 
             $code = 0
             try { Invoke-WebRequest http://127.0.0.1:6412/ -MaximumRedirection 0 -UseBasicParsing | Out-Null } catch { $code = [int]$_.Exception.Response.StatusCode }
