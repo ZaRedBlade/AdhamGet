@@ -80,10 +80,11 @@ jobs:
             New-Item -ItemType Directory -Force -Path artifacts | Out-Null
             $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
             if (-not (Test-Path $chrome)) { $chrome = "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" }
-            & $chrome --headless=new --disable-gpu --hide-scrollbars --window-size=520,760 "--screenshot=$PWD\artifacts\licence-locked.png" http://127.0.0.1:6412/activate
-            Start-Sleep -Seconds 2
-            if (-not (Test-Path artifacts\licence-locked.png)) { throw "no screenshot written" }
-            if ((Get-Item artifacts\licence-locked.png).Length -lt 8000) { throw "screenshot looks empty" }
+            $shot = Join-Path $PWD "artifacts\licence-locked.png"
+            & $chrome --headless=new --disable-gpu --hide-scrollbars --virtual-time-budget=4000 --window-size=520,760 "--screenshot=$shot" http://127.0.0.1:6412/activate
+            for ($i = 0; $i -lt 25 -and -not (Test-Path $shot); $i++) { Start-Sleep -Seconds 1 }
+            if (-not (Test-Path $shot)) { throw "no screenshot written" }
+            if ((Get-Item $shot).Length -lt 8000) { throw "screenshot looks empty" }
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           }
