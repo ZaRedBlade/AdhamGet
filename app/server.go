@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-//go:embed index.html app.css app.js dl.html dl.js icon.png favicon.png logo.png
+//go:embed index.html app.css app.js dl.html dl.js icon.png favicon.png logo.png licence.html
 var webFS embed.FS
 
 const Port = 6412
@@ -43,6 +43,9 @@ func showDownloadWindow(id string) {
 
 func NewServer(m *Manager) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/activate", licencePageHandler)
+	mux.HandleFunc("/api/licence", licenceStatusHandler)
+	mux.HandleFunc("/api/licence/activate", licenceActivateHandler)
 	mux.Handle("/", http.FileServer(http.FS(webFS)))
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"app": "AdhamGet", "version": Version})

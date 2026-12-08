@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net"
@@ -11,7 +12,7 @@ import (
 	"time"
 )
 
-const Version = "1.3.0"
+const Version = "1.4.0"
 
 func dataDir() string {
 	if d := os.Getenv("ADHAMGET_DATA"); d != "" {
@@ -47,11 +48,26 @@ func main() {
 	out := flag.String("o", "", "output folder for -cli")
 	conns := flag.Int("n", 8, "connections for -cli")
 	noui := flag.Bool("nogui", false, "do not open the window")
+	licStatus := flag.Bool("licence-status", false, "print the licence status as JSON and exit")
 	flag.Parse()
 
 	InitLogger(logDir())
+	LicenceInit(dataDir(), licenceLegacyInstall())
+	if *licStatus {
+		b, _ := json.MarshalIndent(LicenceStatusNow(), "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	if st := LicenceStatusNow(); !st.OK && (*vid != "" || *cli != "") {
+		fmt.Fprintln(os.Stderr, "البرنامج مش متفعل:", st.Reason)
+		fmt.Fprintln(os.Stderr, "افتح البرنامج مرة واحدة وخد كود الجهاز", MachineCode())
+		os.Exit(3)
+	}
 	logInfo("AdhamGet %s starting (data=%s logs=%s)", Version, dataDir(), logDir())
 	m := NewManager(dataDir(), Settings{Dir: defaultDir(), Connections: 8, MaxConcurrent: 3, Lang: "ar"})
+	if st := LicenceStatusNow(); !st.OK && *vid == "" && *cli == "" {
+		logInfo("licence locked (%s) - opening the activation page", st.Code)
+	}
 	if *vid != "" {
 		if *out != "" {
 			m.settings.Dir = *out
@@ -119,9 +135,13 @@ func main() {
 		return
 	}
 	if !*noui {
-		go func() { time.Sleep(300 * time.Millisecond); openUI() }()
+		if LicenceStatusNow().OK {
+			go func() { time.Sleep(300 * time.Millisecond); openUI() }()
+		} else {
+			go func() { time.Sleep(300 * time.Millisecond); openWin(uiURL()+"activate", 520, 700) }()
+		}
 	}
-	srv := &http.Server{Handler: NewServer(m)}
+	srv := &http.Server{Handler: LicenceGate(NewServer(m))}
 	if err := srv.Serve(ln); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}

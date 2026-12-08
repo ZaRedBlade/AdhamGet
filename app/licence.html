@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تفعيل AdhamGet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef2f7;font-family:"Segoe UI","Noto Sans Arabic",Tahoma,sans-serif;
+       color:#0f172a;display:flex;justify-content:center;align-items:flex-start;padding:28px 16px}
+  .card{background:#fff;border:1px solid #dfe6f0;border-radius:16px;padding:24px;width:100%;max-width:470px}
+  h1{font-size:20px;margin:0 0 6px;color:#0b2a5b;text-align:center}
+  p.sub{font-size:12.5px;color:#5b6b82;text-align:center;line-height:1.7;margin:0 0 16px}
+  label{display:block;font-size:12.5px;font-weight:600;color:#41516b;margin:12px 0 5px}
+  input{width:100%;padding:11px;border:1px solid #dfe6f0;border-radius:9px;font-size:14px;
+        font-family:Consolas,monospace;background:#fff;color:#0f172a;outline:none}
+  input:focus{border-color:#1f6feb}
+  #code{background:#eef2f7;text-align:center;font-weight:700;font-size:15px;color:#0b2a5b}
+  #key{direction:ltr;text-align:left;font-size:13px}
+  button{width:100%;border:0;border-radius:10px;padding:12px;font-size:15px;font-weight:700;
+         cursor:pointer;font-family:inherit}
+  #copy{background:#eef2f7;color:#0b2a5b;border:1px solid #dfe6f0;padding:9px;font-size:13px;margin-top:8px}
+  #go{background:#0d9488;color:#fff;margin-top:14px}
+  #go:hover{background:#0f766e}
+  #msg{font-size:12.5px;margin-top:10px;min-height:18px;text-align:center}
+  .err{color:#dc2626}
+  .ok{color:#15803d}
+  .foot{font-size:11.5px;color:#8a97a8;text-align:center;margin-top:14px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>تفعيل برنامج AdhamGet</h1>
+  <p class="sub">ابعت كود الجهاز ده للمطوّر، وهو هيبعتلك مفتاح التفعيل.<br>
+  البرنامج شغال أوفلاين — مفيش إنترنت ولا سيرفر.</p>
+
+  <label>كود الجهاز</label>
+  <input id="code" readonly value="...">
+  <button id="copy">انسخ كود الجهاز</button>
+
+  <label>مفتاح التفعيل</label>
+  <input id="key" placeholder="MHL2...." autocomplete="off" spellcheck="false">
+  <div id="msg"></div>
+  <button id="go">تفعيل</button>
+
+  <div class="foot">المفتاح مربوط بكود الجهاز ده، ومينفعش يشتغل على جهاز تاني.</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let machine = "";
+
+async function loadStatus() {
+  try {
+    const r = await fetch('/api/licence');
+    const j = await r.json();
+    machine = j.machine_code || '';
+    $('#code').value = machine;
+  } catch (e) {
+    $('#code').value = 'تعذر قراءة كود الجهاز';
+  }
+}
+
+$('#copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('#code').value);
+  } catch (e) {
+    $('#code').select(); document.execCommand('copy');
+  }
+  $('#msg').className = 'ok';
+  $('#msg').textContent = 'اتنسخ — ابعته للمطوّر.';
+};
+
+async function activate() {
+  const key = $('#key').value.trim();
+  if (!key) { $('#msg').className = 'err'; $('#msg').textContent = 'الصق مفتاح التفعيل الأول'; return; }
+  $('#msg').className = '';
+  $('#msg').textContent = 'بنفحص المفتاح...';
+  try {
+    const r = await fetch('/api/licence/activate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-AdhamGet': '1'},
+      body: JSON.stringify({key})
+    });
+    const j = await r.json();
+    if (j.ok) {
+      $('#msg').className = 'ok';
+      $('#msg').textContent = 'تم التفعيل — بفتح البرنامج...';
+      setTimeout(() => { location.href = '/'; }, 700);
+    } else {
+      $('#msg').className = 'err';
+      $('#msg').textContent = j.reason || 'المفتاح مش مقبول';
+    }
+  } catch (e) {
+    $('#msg').className = 'err';
+    $('#msg').textContent = 'مش قادر أوصل للبرنامج — قفل البرنامج وافتحه تاني';
+  }
+}
+
+$('#go').onclick = activate;
+$('#key').addEventListener('keydown', e => { if (e.key === 'Enter') activate(); });
+loadStatus();
+</script>
+</body>
+</html>

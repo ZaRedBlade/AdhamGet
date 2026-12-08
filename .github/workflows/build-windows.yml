@@ -1,0 +1,132 @@
+name: build-windows
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'installer/**'
+      - 'extension/**'
+      - 'assets/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Go vet and tests (licence vectors, device binding, gate, downloads)
+        run: |
+          cd app
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Build the app exe (icons and version info)
+        run: |
+          go install github.com/tc-hib/go-winres@latest
+          $env:Path += ";$(go env GOPATH)\bin"
+          New-Item -ItemType Directory -Force -Path installer\payload\extension | Out-Null
+          cd app
+          go-winres make --in ../installer/winres-app.json --out rsrc
+          go build -trimpath -ldflags "-H=windowsgui -s -w" -o ../installer/payload/AdhamGet.exe .
+
+      - name: Licence checks on the real Windows exe
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP "agdata"
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          $env:ADHAMGET_DATA = $data
+          $exe = "installer\payload\AdhamGet.exe"
+
+          Write-Host "== fresh install is locked"
+          $st = & $exe -licence-status | ConvertFrom-Json
+          if ($st.ok) { throw "fresh install is NOT locked" }
+          if ($st.code -ne 'missing') { throw "expected code missing, got $($st.code)" }
+          if ($st.machine_code -notmatch '^MHL(-[A-Z2-7]{4}){4}$') { throw "bad device code: $($st.machine_code)" }
+          Write-Host "locked, device code $($st.machine_code)"
+
+          Write-Host "== the server refuses everything except activation"
+          $p = Start-Process -FilePath $exe -ArgumentList '-nogui' -PassThru
+          try {
+            Start-Sleep -Seconds 4
+            $act = Invoke-WebRequest http://127.0.0.1:6412/activate -UseBasicParsing
+            if ($act.StatusCode -ne 200) { throw "activation page $($act.StatusCode)" }
+            if ($act.Content -notmatch 'كود الجهاز') { throw "activation page has no device code" }
+            if ($act.Content -notmatch [regex]::Escape($st.machine_code)) { throw "activation page device code differs" }
+
+            $code = 0
+            try { Invoke-WebRequest http://127.0.0.1:6412/ -MaximumRedirection 0 -UseBasicParsing | Out-Null } catch { $code = [int]$_.Exception.Response.StatusCode }
+            if ($code -ne 302) { throw "main page was not redirected to activation (got $code)" }
+
+            $code = 0
+            try { Invoke-WebRequest http://127.0.0.1:6412/api/list -UseBasicParsing | Out-Null } catch { $code = [int]$_.Exception.Response.StatusCode }
+            if ($code -ne 403) { throw "api/list was not refused before activation (got $code)" }
+
+            Write-Host "== screenshot of the activation screen"
+            New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+            $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+            if (-not (Test-Path $chrome)) { $chrome = "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" }
+            & $chrome --headless=new --disable-gpu --hide-scrollbars --window-size=520,760 "--screenshot=$PWD\artifacts\licence-locked.png" http://127.0.0.1:6412/activate
+            Start-Sleep -Seconds 2
+            if (-not (Test-Path artifacts\licence-locked.png)) { throw "no screenshot written" }
+            if ((Get-Item artifacts\licence-locked.png).Length -lt 8000) { throw "screenshot looks empty" }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload licence screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: licence-screenshots
+          path: artifacts/**
+          if-no-files-found: error
+
+      - name: Build the installer
+        run: |
+          Copy-Item assets\adhamget.ico installer\payload\ -Force
+          $ext = "extension"
+          foreach ($kind in @(@("chromium", "manifest.json"), @("firefox", "manifest.firefox.json"))) {
+            $dir = "installer\payload\extension\$($kind[0])"
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            foreach ($f in @("background.js", "adrules.js", "content.js", "popup.html", "popup.js", "icon16.png", "icon48.png", "icon128.png")) {
+              Copy-Item "$ext\$f" "$dir\$f" -Force
+            }
+            Copy-Item "$ext\$($kind[1])" "$dir\manifest.json" -Force
+          }
+          $env:Path += ";$(go env GOPATH)\bin"
+          cd installer
+          go-winres make --in winres-setup.json --out rsrc
+          New-Item -ItemType Directory -Force -Path ..\ci\Output | Out-Null
+          go build -trimpath -ldflags "-H=windowsgui -s -w" -o ..\ci\Output\AdhamGet-Setup.exe .
+          if (-not (Test-Path ..\ci\Output\AdhamGet-Setup.exe)) { throw "installer was not built" }
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdhamGet-Setup
+          path: ci/Output/AdhamGet-Setup.exe
+          if-no-files-found: error
+
+      - name: Publish the installer as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -e
+          TAG=adhamget-v1.4.0
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" ci/Output/AdhamGet-Setup.exe \
+            --title "AdhamGet 1.4.0 - Windows installer" \
+            --notes "AdhamGet - برنامج تحميل. نسخة ويندوز 64 بت. البرنامج بيتقفل من غير مفتاح تفعيل: أول مرة بتظهر شاشة فيها كود الجهاز، وابعت الكود للمطور وهو هيبعتلك المفتاح. اللي عنده نسخة قديمة بيفضل مفتوح."
