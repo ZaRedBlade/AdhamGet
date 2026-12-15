@@ -160,3 +160,86 @@ func TestLicenceGate(t *testing.T) {
 		t.Fatalf("بعد التفعيل الـAPI لسه مقفول: %d", r.StatusCode)
 	}
 }
+
+// useTestMachineAt بتثبّت كود الجهاز ومجلد الترخيص على مجلد معيّن.
+func useTestMachineAt(t *testing.T, dir string) {
+	t.Helper()
+	oldFn, oldDir := machineCodeFn, licenceDir
+	machineCodeFn = func() string { return testMachine }
+	licenceDir = dir
+	t.Cleanup(func() { machineCodeFn, licenceDir = oldFn, oldDir })
+}
+
+// جهاز نضيف لازم يفضل مقفول حتى بعد ما البرنامج يكتب ملفاته بنفسه.
+func TestLicenceFreshInstallStaysLockedAfterTheAppWritesItsFiles(t *testing.T) {
+	dir := t.TempDir()
+	useTestMachineAt(t, dir)
+	if legacyDataPresent(dir) {
+		t.Fatal("مجلد نضيف اتشاف كنسخة قديمة")
+	}
+	LicenceInit(dir, legacyDataPresent(dir))
+	if st := LicenceStatusNow(); st.OK {
+		t.Fatalf("تنصيب جديد اتفتح من أول مرة: %+v", st)
+	}
+	// البرنامج بيكتب ملفاته بنفسه أول ما يشتغل (downloads.json كل ٥ ثواني)
+	for _, f := range []string{"downloads.json", "settings.json"} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(`{"items":[]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	LicenceInit(dir, legacyDataPresent(dir)) // إعادة تشغيل
+	st := LicenceStatusNow()
+	if st.OK {
+		t.Fatalf("البرنامج فتح نفسه بعد ما كتب ملفاته: %+v", st)
+	}
+	if st.Code != "missing" {
+		t.Fatalf("كود الترخيص غريب بعد إعادة التشغيل: %+v", st)
+	}
+	// ومهما اتنادى بـ legacy=true بعد كده، القرار مش بيتغير
+	LicenceInit(dir, true)
+	if st := LicenceStatusNow(); st.OK {
+		t.Fatalf("القرار اتغير في تشغيل تاني: %+v", st)
+	}
+}
+
+// القرار بيتاخد مرة واحدة: نسخة قديمة عندها بيانات بتفضل مفتوحة على طول.
+func TestLicenceLegacyDecisionIsRecordedOnce(t *testing.T) {
+	dir := t.TempDir()
+	useTestMachineAt(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	LicenceInit(dir, legacyDataPresent(dir))
+	if st := LicenceStatusNow(); !st.OK || st.Code != "legacy" {
+		t.Fatalf("نسخة قديمة عندها بيانات لازم تفضل مفتوحة، طلعت %+v", st)
+	}
+	LicenceInit(dir, false) // تشغيل تاني: القرار المحفوظ هو اللي بيحكم
+	if st := LicenceStatusNow(); !st.OK || st.Code != "legacy" {
+		t.Fatalf("الاستثناء ضاع في تشغيل تاني: %+v", st)
+	}
+}
+
+// ملف حالة متعبث فيه بيتكتب من جديد مقفول، مش بيفتح البرنامج.
+func TestLicenceTamperedStateIsRewrittenLocked(t *testing.T) {
+	dir := t.TempDir()
+	useTestMachineAt(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "downloads.json"), []byte(`{"items":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	LicenceInit(dir, legacyDataPresent(dir))
+	if st := LicenceStatusNow(); !st.OK {
+		t.Fatalf("الاستثناء مش شغال: %+v", st)
+	}
+	statePath := filepath.Join(dir, "license.state")
+	b, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, append([]byte("deadbeef\n"), b...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	LicenceInit(dir, legacyDataPresent(dir))
+	if st := LicenceStatusNow(); st.OK {
+		t.Fatalf("ملف حالة متلاعب فيه فتح البرنامج: %+v", st)
+	}
+}
