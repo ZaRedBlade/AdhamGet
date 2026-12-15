@@ -208,27 +208,41 @@ func saveLicenceState(st licenceState) error {
 }
 
 // LicenceInit بيتنادى مرة واحدة عند التشغيل.
-// legacy=true لما يكون فيه بيانات من نسخة قديمة قبل الترخيص: بنسجّل استثناء موقّع
-// عشان منقفلش على أي حد عنده شغل قديم.
+// استثناء «نسخة قديمة» بيتقرر مرة واحدة بس: أول مرة النسخة دي تشتغل على الجهاز،
+// وبتتبني على ملفات كانت موجودة قبل ما البرنامج يكتب أي حاجة بنفسه. القرار بيتحفظ
+// في license.state ومش بيتحسب تاني — عشان الملفات اللي البرنامج بيكتبها لوحده
+// (downloads.json كل ٥ ثواني) متتحولش لدليل على إن الجهاز كان فيه نسخة قديمة.
 func LicenceInit(dir string, legacy bool) {
 	licenceDir = dir
-	if legacy && ReadLicenceKey() == "" {
-		st := loadLicenceState()
-		if !st.Legacy {
-			st.Legacy = true
-			st.FirstSeen = time.Now().Format(time.RFC3339)
-			st.Machine = MachineCode()
-			saveLicenceState(st)
-		}
+	if ReadLicenceKey() != "" {
+		return // متفعل بمفتاح: ملف الحالة مش محتاجينه
 	}
+	if _, err := os.Stat(licenceStatePath()); err == nil {
+		if !loadLicenceState().Sealed {
+			// ملف الحالة اتعبث فيه أو اتلف: بنكتب حالة نضيفة مقفولة بدل ما نفتح البرنامج
+			saveLicenceState(licenceState{
+				FirstSeen: time.Now().Format(time.RFC3339),
+				Machine:   MachineCode(),
+			})
+		}
+		return // القرار اتاخد قبل كده، ومش بيتغير
+	}
+	saveLicenceState(licenceState{
+		Legacy:    legacy,
+		FirstSeen: time.Now().Format(time.RFC3339),
+		Machine:   MachineCode(),
+	})
 }
 
 // licenceLegacyInstall بترجّع true لو فيه بيانات موجودة من نسخة قديمة قبل الترخيص
 // (يعني البرنامج اشتغل قبل كده على الجهاز ده) — عشان منقفلش على حد عنده شغل قديم.
-func licenceLegacyInstall() bool {
-	d := dataDir()
+// لازم تتنادى قبل ما البرنامج يكتب أي ملف بنفسه.
+func licenceLegacyInstall() bool { return legacyDataPresent(dataDir()) }
+
+// legacyDataPresent بتشوف لو المجلد فيه ملفات من نسخة ما قبل الترخيص.
+func legacyDataPresent(dir string) bool {
 	for _, f := range []string{"downloads.json", "settings.json"} {
-		if fileExists(filepath.Join(d, f)) {
+		if fileExists(filepath.Join(dir, f)) {
 			return true
 		}
 	}

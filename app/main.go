@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const Version = "1.4.0"
+const Version = "1.4.1"
 
 func dataDir() string {
 	if d := os.Getenv("ADHAMGET_DATA"); d != "" {
