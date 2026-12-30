@@ -110,7 +110,11 @@ jobs:
         run: |
           set -e
           TAG=adhamget-v1.5.0
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" ci/Output/AdhamGet-Setup.exe \
-            --title "AdhamGet 1.5.0 - Windows installer" \
-            --notes "AdhamGet 1.5.0 - برنامج تحميل مجاني ومفتوح المصدر. البرنامج بقى يشتغل من غير مفتاح تفعيل: اتشال قفل التفعيل وكود الجهاز خالص من الكود والنسخة اللي بتنزل، والسورس كامل في الريبو. أي حد عنده نسخة قديمة يتسطّب دي عادي وبياناته وتنزيلاته زي ما هي. نسخة ويندوز 64 بت."
+          TITLE="AdhamGet 1.5.0 - Windows installer"
+          NOTES="AdhamGet 1.5.0 - برنامج تحميل مجاني ومفتوح المصدر. البرنامج بقى يشتغل من غير مفتاح تفعيل: اتشال قفل التفعيل وكود الجهاز خالص من الكود والنسخة اللي بتنزل، والسورس كامل في الريبو. أي حد عنده نسخة قديمة يتسطّب دي عادي وبياناته وتنزيلاته زي ما هي. نسخة ويندوز 64 بت."
+          # If the release already exists, refresh only the installer and keep the other assets (the release zip).
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ci/Output/AdhamGet-Setup.exe --clobber
+          else
+            gh release create "$TAG" ci/Output/AdhamGet-Setup.exe --title "$TITLE" --notes "$NOTES"
+          fi
