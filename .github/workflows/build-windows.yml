@@ -67,7 +67,7 @@ jobs:
             $list = Invoke-RestMethod http://127.0.0.1:6412/api/list
             if ($null -eq $list.items) { throw "api/list did not answer" }
             $ping = Invoke-RestMethod http://127.0.0.1:6412/api/ping
-            if ($ping.version -ne '1.5.0') { throw "version $($ping.version)" }
+            if ($ping.version -ne '1.6.0') { throw "version $($ping.version)" }
             $code = 0
             try { Invoke-WebRequest http://127.0.0.1:6412/activate -UseBasicParsing | Out-Null } catch { $code = [int]$_.Exception.Response.StatusCode }
             if ($code -ne 404) { throw "activation page still exists (got $code)" }
@@ -109,9 +109,9 @@ jobs:
         shell: bash
         run: |
           set -e
-          TAG=adhamget-v1.5.0
-          TITLE="AdhamGet 1.5.0 - Windows installer"
-          NOTES="AdhamGet 1.5.0 - برنامج تحميل مجاني ومفتوح المصدر. البرنامج بقى يشتغل من غير مفتاح تفعيل: اتشال قفل التفعيل وكود الجهاز خالص من الكود والنسخة اللي بتنزل، والسورس كامل في الريبو. أي حد عنده نسخة قديمة يتسطّب دي عادي وبياناته وتنزيلاته زي ما هي. نسخة ويندوز 64 بت."
+          TAG=adhamget-v1.6.0
+          TITLE="AdhamGet 1.6.0 - Windows installer"
+          NOTES="AdhamGet 1.6.0 - برنامج تحميل مجاني ومفتوح المصدر. الواجهة بقت نافذة ويندوز أصلية من الأول: مفيش صفحة ويب ولا متصفح جوه البرنامج، وكل حاجة كانت شغالة فضلت شغالة (التنزيل بأكتر من اتصال، الإيقاف والاستكمال، الطابور، تعديل الرابط، تنزيل الفيديو، واستقبال الروابط من إضافة المتصفح). شاشة بداية بالشعار، والشعار على النافذة وعلى الملف التنفيذي، ورقم النسخة ظاهر جوه البرنامج. الواجهة على ويندوز بس والمحرك والـAPI شغالين على أي نظام. نسخة ويندوز 64 بت."
           # If the release already exists, refresh only the installer and keep the other assets (the release zip).
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" ci/Output/AdhamGet-Setup.exe --clobber
