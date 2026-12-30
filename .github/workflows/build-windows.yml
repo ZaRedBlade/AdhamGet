@@ -32,7 +32,7 @@ jobs:
         with:
           go-version: '1.22'
 
-      - name: Go vet and tests (licence vectors, device binding, gate, downloads)
+      - name: Go vet and tests (downloads, API guard, edit link, logger, video)
         run: |
           cd app
           go vet ./...
@@ -47,58 +47,34 @@ jobs:
           go-winres make --in ../installer/winres-app.json --out rsrc
           go build -trimpath -ldflags "-H=windowsgui -s -w" -o ../installer/payload/AdhamGet.exe .
 
-      - name: Licence checks on the real Windows exe
+      - name: The app opens with no key (open source build)
         run: |
           $data = Join-Path $env:RUNNER_TEMP "agdata"
           New-Item -ItemType Directory -Force -Path $data | Out-Null
           $env:ADHAMGET_DATA = $data
           $exe = "installer\payload\AdhamGet.exe"
 
-          Write-Host "== fresh install is locked"
-          $st = & $exe -licence-status | ConvertFrom-Json
-          if ($st.ok) { throw "fresh install is NOT locked" }
-          if ($st.code -ne 'missing') { throw "expected code missing, got $($st.code)" }
-          if ($st.machine_code -notmatch '^MHL(-[A-Z2-7]{4}){4}$') { throw "bad device code: $($st.machine_code)" }
-          Write-Host "locked, device code $($st.machine_code)"
+          Write-Host "== no activation flag on the exe"
+          $out = & $exe -licence-status 2>&1
+          if ($LASTEXITCODE -ne 2) { throw "unknown flag should exit 2, got $LASTEXITCODE" }
 
-          Write-Host "== the server refuses everything except activation"
+          Write-Host "== the server serves the UI straight away"
           $p = Start-Process -FilePath $exe -ArgumentList '-nogui' -PassThru
           try {
             Start-Sleep -Seconds 4
-            $act = Invoke-WebRequest http://127.0.0.1:6412/activate -UseBasicParsing
-            if ($act.StatusCode -ne 200) { throw "activation page $($act.StatusCode)" }
-            if ($act.Content -notmatch 'كود الجهاز') { throw "activation page has no device code" }
-            $lic = Invoke-RestMethod http://127.0.0.1:6412/api/licence
-            if ($lic.machine_code -ne $st.machine_code) { throw "api device code differs: $($lic.machine_code) vs $($st.machine_code)" }
-            if ($lic.licence.ok) { throw "api says licensed on a fresh install" }
-
+            $home = Invoke-WebRequest http://127.0.0.1:6412/ -UseBasicParsing
+            if ($home.StatusCode -ne 200) { throw "main page $($home.StatusCode)" }
+            $list = Invoke-RestMethod http://127.0.0.1:6412/api/list
+            if ($null -eq $list.items) { throw "api/list did not answer" }
+            $ping = Invoke-RestMethod http://127.0.0.1:6412/api/ping
+            if ($ping.version -ne '1.5.0') { throw "version $($ping.version)" }
             $code = 0
-            try { Invoke-WebRequest http://127.0.0.1:6412/ -MaximumRedirection 0 -UseBasicParsing | Out-Null } catch { $code = [int]$_.Exception.Response.StatusCode }
-            if ($code -ne 302) { throw "main page was not redirected to activation (got $code)" }
-
-            $code = 0
-            try { Invoke-WebRequest http://127.0.0.1:6412/api/list -UseBasicParsing | Out-Null } catch { $code = [int]$_.Exception.Response.StatusCode }
-            if ($code -ne 403) { throw "api/list was not refused before activation (got $code)" }
-
-            Write-Host "== screenshot of the activation screen"
-            New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-            $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
-            if (-not (Test-Path $chrome)) { $chrome = "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" }
-            $shot = Join-Path $PWD "artifacts\licence-locked.png"
-            & $chrome --headless=new --disable-gpu --hide-scrollbars --virtual-time-budget=4000 --window-size=520,760 "--screenshot=$shot" http://127.0.0.1:6412/activate
-            for ($i = 0; $i -lt 25 -and -not (Test-Path $shot); $i++) { Start-Sleep -Seconds 1 }
-            if (-not (Test-Path $shot)) { throw "no screenshot written" }
-            if ((Get-Item $shot).Length -lt 8000) { throw "screenshot looks empty" }
+            try { Invoke-WebRequest http://127.0.0.1:6412/activate -UseBasicParsing | Out-Null } catch { $code = [int]$_.Exception.Response.StatusCode }
+            if ($code -ne 404) { throw "activation page still exists (got $code)" }
+            Write-Host "open with no key, version $($ping.version)"
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           }
-
-      - name: Upload licence screenshots
-        uses: actions/upload-artifact@v4
-        with:
-          name: licence-screenshots
-          path: artifacts/**
-          if-no-files-found: error
 
       - name: Build the installer
         run: |
@@ -119,9 +95,6 @@ jobs:
           go build -trimpath -ldflags "-H=windowsgui -s -w" -o ..\ci\Output\AdhamGet-Setup.exe .
           if (-not (Test-Path ..\ci\Output\AdhamGet-Setup.exe)) { throw "installer was not built" }
 
-      - name: Activation lock check on the built installer
-        run: ./ci/lock-check.ps1 -Installer 'ci/Output/AdhamGet-Setup.exe' -ExpectVersion '1.4.1'
-
       - name: Upload the installer
         uses: actions/upload-artifact@v4
         with:
@@ -136,8 +109,8 @@ jobs:
         shell: bash
         run: |
           set -e
-          TAG=adhamget-v1.4.1
+          TAG=adhamget-v1.5.0
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" ci/Output/AdhamGet-Setup.exe \
-            --title "AdhamGet 1.4.1 - Windows installer" \
-            --notes "AdhamGet 1.4.1 - برنامج تحميل. إصلاح: قفل التفعيل بقى بيمسك بعد إعادة التشغيل — قبل كده أي جهاز يشتغل مرة كان بيفتح لوحده من غير مفتاح. ملاحظة: الأجهزة اللي شغّلت 1.4.0 مرتين قبل كده فاضلة مفتوحة عندها، ومحتاجة مفتاح على أي جهاز جديد. نسخة ويندوز 64 بت. البرنامج بيتقفل من غير مفتاح تفعيل: أول مرة بتظهر شاشة فيها كود الجهاز، وابعت الكود للمطور وهو هيبعتلك المفتاح. اللي عنده نسخة قديمة بيفضل مفتوح."
+            --title "AdhamGet 1.5.0 - Windows installer" \
+            --notes "AdhamGet 1.5.0 - برنامج تحميل مجاني ومفتوح المصدر. البرنامج بقى يشتغل من غير مفتاح تفعيل: اتشال قفل التفعيل وكود الجهاز خالص من الكود والنسخة اللي بتنزل، والسورس كامل في الريبو. أي حد عنده نسخة قديمة يتسطّب دي عادي وبياناته وتنزيلاته زي ما هي. نسخة ويندوز 64 بت."
