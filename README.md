@@ -4,6 +4,8 @@
 
 A download manager for Windows in the spirit of IDM, built by Adham Elzorkani. It splits a download over several connections, pauses and resumes, keeps a queue, and takes links from your browser through a small extension. The interface is Arabic first, with English one click away.
 
+AdhamGet is free and open source: the whole program is in this repository, and it runs with no activation key, no device code, no account and no server. Download it and run it.
+
 ![AdhamGet window](assets/screenshot.png)
 
 The download window (new in 1.2), one per download. Screenshot from Linux; not yet seen on Windows.
@@ -34,7 +36,7 @@ Quality above what a single file offers (most YouTube HD) needs ffmpeg to join v
 
 1. Download `AdhamGet-<version>.zip` from the Releases page and unzip it.
 2. Run `AdhamGet-Setup.exe`. The build is not code signed, so Windows SmartScreen may warn: click More info, then Run anyway.
-3. Open AdhamGet from the Start menu. Load the extension as described in [extension/README.md](extension/README.md).
+3. Open AdhamGet from the Start menu. There is nothing to activate. Load the extension as described in [extension/README.md](extension/README.md).
 
 The app shows its window in Edge or Chrome app mode (one of them is on almost every Windows PC) and falls back to your default browser. It listens on `127.0.0.1:6412` only.
 

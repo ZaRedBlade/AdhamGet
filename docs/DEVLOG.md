@@ -59,3 +59,7 @@ Ad handling is layered: refuse by address (app and extension share the same rule
 ## Not built
 
 Capturing every browser download automatically, scheduling, speed limits, and proxies beyond the system proxy settings.
+
+## 1.5: the activation lock came out
+
+AdhamGet was locked in 1.4 with the same device-bound key system as the programs Adham sells. That was the wrong call for this one: the repository is public and open source, so anyone reading the code could see a lock they cannot get a key for, and anyone building from source got a program that refused to run. A lock only makes sense where the program is sold; here it just kept people out of their own build. 1.5 deletes the whole layer: `license.go` and the per-platform device code files, the activation page, the gate around every route, the `-licence-status` flag and the Windows CI checks that asserted a fresh install stays locked. The routes are gone rather than stubbed, so a locked build cannot creep back unnoticed, and `app/open_test.go` fails if the app ever stops serving the UI without a key. Existing `license.key`/`license.state` files are left on disk untouched and simply ignored. The selling programs (Mahalati, Qahwati, Daftari, ClinicPro, EduCenter) keep their activation; nothing of theirs was touched.

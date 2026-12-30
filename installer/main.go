@@ -22,7 +22,7 @@ var payload embed.FS
 
 const (
 	appName = "AdhamGet"
-	version = "1.4.1"
+	version = "1.5.0"
 	regKey  = `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\AdhamGet`
 	runKey  = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 )
