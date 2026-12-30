@@ -86,3 +86,8 @@ The log keeps URLs without the query string, but check it for anything private b
 | `assets/` | Logo, icon, screenshots |
 | `docs/DEVLOG.md` | Design decisions and problems solved |
 | `build.sh` | Tests, build and release zip |
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 Adham Elzorkani (ZaRedBlade).
+Use it, change it, ship it, sell it, keep the copyright line.
