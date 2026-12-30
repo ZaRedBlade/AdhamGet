@@ -2,13 +2,13 @@
 
 # AdhamGet
 
-A download manager for Windows in the spirit of IDM, built by Adham Elzorkani. It splits a download over several connections, pauses and resumes, keeps a queue, and takes links from your browser through a small extension. The interface is Arabic first, with English one click away.
+A download manager for Windows in the spirit of IDM, built by Adham Elzorkani. It splits a download over several connections, pauses and resumes, keeps a queue, and takes links from your browser through a small extension. The window is a real Windows window (Win32), not a web page inside a program: no browser, no webview. Arabic first, with English one click away.
 
 AdhamGet is free and open source: the whole program is in this repository, and it runs with no activation key, no device code, no account and no server. Download it and run it.
 
 ![AdhamGet window](assets/screenshot.png)
 
-The download window (new in 1.2), one per download. Screenshot from Linux; not yet seen on Windows.
+The download window, one per download. Both screenshots come from the test environment (Windows under Wine on Linux), not from a real Windows PC.
 
 <p align="center"><img src="assets/download-window.png" width="420" alt="AdhamGet download window"></p>
 
@@ -18,7 +18,7 @@ The download window (new in 1.2), one per download. Screenshot from Linux; not y
 - Pause and resume, also after the app is closed. Progress is stored in `downloads.json` next to a `.agpart` file.
 - Queue with a limit on simultaneous downloads (default 3), speed, progress and time left.
 - Automatic retry when a connection drops. A server that ignores Range requests falls back to one connection.
-- **Download window** (1.2): each download opens its own small window, like IDM, with file size, downloaded amount, transfer rate, time left, resume support, a map of the file parts and one row per connection. It can be turned off in Settings. Tested on Linux only so far; not yet tried on Windows.
+- **Download window** (1.2): each download opens its own small window, like IDM, with file size, downloaded amount, transfer rate, time left, resume support, a map of the file parts and one row per connection. It can be turned off in Settings. Exercised in the Wine test environment only; not yet tried on a real Windows PC.
 - **Edit link**: if a link expires or gets locked, edit the URL on that item. If the new link points to a file of the same size that supports ranges, the download continues from the bytes already on disk. If the file differs, it starts over.
 - Browser extension for Chrome, Edge, Brave and Firefox: right click a link, choose "Download with AdhamGet".
 - Real log file with rotation (see Logs below).
@@ -38,7 +38,7 @@ Quality above what a single file offers (most YouTube HD) needs ffmpeg to join v
 2. Run `AdhamGet-Setup.exe`. The build is not code signed, so Windows SmartScreen may warn: click More info, then Run anyway.
 3. Open AdhamGet from the Start menu. There is nothing to activate. Load the extension as described in [extension/README.md](extension/README.md).
 
-The app shows its window in Edge or Chrome app mode (one of them is on almost every Windows PC) and falls back to your default browser. It listens on `127.0.0.1:6412` only.
+The app opens its own Windows window; nothing else has to be installed for it. The download engine listens on `127.0.0.1:6412` only, so the browser extension can hand it links.
 
 ## Logs
 
@@ -46,12 +46,12 @@ The app shows its window in Edge or Chrome app mode (one of them is on almost ev
 
 ## Build and test
 
-Needs Go 1.21 or newer. No third party Go packages.
+Needs Go 1.21 or newer. The window uses [github.com/lxn/walk](https://github.com/lxn/walk) on Windows; the engine and the API keep building on Linux and macOS without it, where the window is a stub. The window itself is Windows-only on purpose: a second UI to maintain is how a program rots.
 
 ```
 cd app
 go test ./...          # engine, API, edit link and logger tests
-go build -o adhamget . # runs on Linux/macOS too, handy for development
+go build -o adhamget . # engine + API on Linux/macOS, handy for development (no window there)
 ./adhamget -cli https://example.com/file.zip -n 8   # download without the window
 ```
 
@@ -63,7 +63,9 @@ Tested (automated, on Linux): segmented download with hash check, pause and resu
 
 Video downloads: tested on Linux with local pages (ad player plus main player, direct mp4, HLS), the real yt-dlp, and headless Chrome with the extension loaded (`extension/test/e2e.js`). YouTube itself was not downloaded in testing because YouTube blocked the test server with a bot check.
 
-Not tested on a real Windows machine: running the installer, shortcuts and uninstall, the app window in Edge/Chrome, start with Windows, the embedded icon, and loading the extension in each browser. See [docs/DEVLOG.md](docs/DEVLOG.md) for details and the design decisions.
+The native window was exercised in a Windows environment under Wine, by mouse and keyboard: the splash, the main window with a live download, Add download, Settings, Edit link, About and the per-download window, each checked on screen. Arabic text is rendered reversed by that test bed, so how Arabic shapes on a real Windows PC is still unverified.
+
+Not tested on a real Windows machine: running the installer, shortcuts and uninstall, the window on real Windows (fonts, Arabic shaping, high DPI), start with Windows, the embedded icon, and loading the extension in each browser. See [docs/DEVLOG.md](docs/DEVLOG.md) for details and the design decisions.
 
 ## Report a problem
 
@@ -80,7 +82,7 @@ The log keeps URLs without the query string, but check it for anything private b
 
 | Path | What |
 | --- | --- |
-| `app/` | The program (Go): download engine, local API, web UI, logger, tests |
+| `app/` | The program (Go): download engine, local API, native Windows window, logger, tests |
 | `extension/` | Browser extension (Manifest V3; Chromium and Firefox manifests) |
 | `installer/` | Windows setup program |
 | `assets/` | Logo, icon, screenshots |

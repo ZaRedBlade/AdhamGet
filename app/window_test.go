@@ -10,14 +10,22 @@ import (
 	"time"
 )
 
-// captures the URLs the app would open in its own windows
-func captureWindows(t *testing.T) (get func() []string) {
+// captures the download ids the engine asks the window to open
+func captureWindows(t *testing.T) func() []string {
+	winMu.Lock()
+	winSeen = map[string]int64{}
+	winMu.Unlock()
 	var mu sync.Mutex
-	var urls []string
-	old := openWindow
-	openWindow = func(u string, w, h int) { mu.Lock(); urls = append(urls, u); mu.Unlock() }
-	t.Cleanup(func() { openWindow = old })
-	return func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), urls...) }
+	var ids []string
+	old := showDownloadWindowHook
+	showDownloadWindowHook = func(id string) { mu.Lock(); ids = append(ids, id); mu.Unlock() }
+	t.Cleanup(func() {
+		showDownloadWindowHook = old
+		winMu.Lock()
+		winSeen = map[string]int64{}
+		winMu.Unlock()
+	})
+	return func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), ids...) }
 }
 
 func TestDownloadWindowAndItemAPI(t *testing.T) {
@@ -43,10 +51,10 @@ func TestDownloadWindowAndItemAPI(t *testing.T) {
 	post("/api/add", `{"url":"`+files.URL+`/a.bin","conns":4}`)
 	time.Sleep(300 * time.Millisecond)
 	w := get()
-	if len(w) != 1 || !strings.Contains(w[0], "/dl.html?id=") {
+	if len(w) != 1 {
 		t.Fatalf("expected one download window, got %v", w)
 	}
-	id := strings.SplitN(w[0], "id=", 2)[1]
+	id := w[0]
 
 	// item API: size, received, speed and per-connection parts
 	var out struct{ Item View }
@@ -70,7 +78,7 @@ func TestDownloadWindowAndItemAPI(t *testing.T) {
 		t.Fatalf("unknown id should be 404, got %d", resp.StatusCode)
 	}
 
-	// the window is polling, so asking for it again does not open a second one
+	// asking for the same window again does not open a second one
 	post("/api/action", `{"id":"`+id+`","action":"window"}`)
 	time.Sleep(100 * time.Millisecond)
 	if n := len(get()); n != 1 {
@@ -86,10 +94,34 @@ func TestDownloadWindowAndItemAPI(t *testing.T) {
 	}
 }
 
-func TestWebFilesEmbedded(t *testing.T) {
-	for _, f := range []string{"dl.html", "dl.js", "app.css"} {
-		if b, err := webFS.ReadFile(f); err != nil || len(b) < 50 {
-			t.Fatalf("%s not embedded: %v", f, err)
-		}
+// A link from the browser extension must bring the window up, not open a web page.
+func TestShowRaisesWindow(t *testing.T) {
+	var mu sync.Mutex
+	raised := 0
+	old := raiseMainHook
+	raiseMainHook = func() { mu.Lock(); raised++; mu.Unlock() }
+	t.Cleanup(func() { raiseMainHook = old })
+
+	m := newMgr(t)
+	api := httptest.NewServer(NewServer(m))
+	defer api.Close()
+	data := mkData(1024)
+	files := rangeServer(data, 0, 0, 0, new(int32), new(int32))
+	defer files.Close()
+
+	req, _ := http.NewRequest("POST", api.URL+"/api/add", strings.NewReader(`{"url":"`+files.URL+`/c.bin","show":true}`))
+	req.Header.Set("X-AdhamGet", "1")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	n := raised
+	mu.Unlock()
+	if n == 0 {
+		t.Fatal("a link with show=true did not raise the window")
 	}
 }

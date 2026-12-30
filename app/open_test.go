@@ -12,7 +12,7 @@ func TestOpensWithoutAnyKey(t *testing.T) {
 	m := newMgr(t)
 	srv := httptest.NewServer(NewServer(m))
 	defer srv.Close()
-	for _, path := range []string{"/", "/index.html", "/app.js", "/dl.html", "/api/list", "/api/ping"} {
+	for _, path := range []string{"/", "/api/list", "/api/ping"} {
 		resp, err := http.Get(srv.URL + path)
 		if err != nil {
 			t.Fatal(err)
@@ -20,6 +20,23 @@ func TestOpensWithoutAnyKey(t *testing.T) {
 		resp.Body.Close()
 		if resp.StatusCode != 200 {
 			t.Fatalf("%s answered %d with no key", path, resp.StatusCode)
+		}
+	}
+}
+
+// The window is native now: the old web page must not come back.
+func TestNoWebPage(t *testing.T) {
+	m := newMgr(t)
+	srv := httptest.NewServer(NewServer(m))
+	defer srv.Close()
+	for _, path := range []string{"/index.html", "/app.js", "/app.css", "/dl.html"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s answers %d: a web page is being served again", path, resp.StatusCode)
 		}
 	}
 }

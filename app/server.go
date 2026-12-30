@@ -1,7 +1,6 @@
 package main
 
 import (
-	"embed"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -13,15 +12,16 @@ import (
 	"time"
 )
 
-//go:embed index.html app.css app.js dl.html dl.js icon.png favicon.png logo.png
-var webFS embed.FS
-
 const Port = 6412
 
 var lastUI int64 // unix seconds of last UI poll
 
-// openWindow opens a URL in its own app window; tests replace it.
-var openWindow = openWin
+// The window is native. The engine calls these hooks and the UI fills them in;
+// without a window (-nogui, or a system without the native UI) they do nothing.
+var (
+	showDownloadWindowHook = func(id string) {}
+	raiseMainHook          = func() {}
+)
 
 var winMu sync.Mutex
 var winSeen = map[string]int64{} // download id -> unix seconds of the last poll from its window
@@ -38,12 +38,38 @@ func showDownloadWindow(id string) {
 	winSeen[id] = time.Now().Unix() // stop double opens while the window starts
 	winMu.Unlock()
 	logInfo("open download window id=%s", id)
-	openWindow(fmt.Sprintf("http://127.0.0.1:%d/dl.html?id=%s", Port, id), 560, 600)
+	showDownloadWindowHook(id)
+}
+
+// raiseMain brings the main window forward, e.g. when a link arrives.
+func raiseMain() { raiseMainHook() }
+
+// raiseExisting asks the AdhamGet already running on this port to show its window.
+func raiseExisting() {
+	req, err := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/action", Port), strings.NewReader(`{"action":"show"}`))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-AdhamGet", "1")
+	c := &http.Client{Timeout: 2 * time.Second}
+	if resp, err := c.Do(req); err == nil {
+		resp.Body.Close()
+	}
 }
 
 func NewServer(m *Manager) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(webFS)))
+	// There is no web page any more: the window is native. This only tells a
+	// browser (or curl) that the program is alive.
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintf(w, "AdhamGet %s: the window is the program itself. The browser extension uses this local API.\n", Version)
+	})
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"app": "AdhamGet", "version": Version})
 	})
@@ -104,8 +130,8 @@ func NewServer(m *Manager) http.Handler {
 			}
 			ids = append(ids, d.ID)
 		}
-		if req.Show && time.Now().Unix()-atomic.LoadInt64(&lastUI) > 5 {
-			go openUI()
+		if req.Show {
+			go raiseMain()
 		}
 		if m.Settings().Popup != "off" && len(ids) <= 5 {
 			for _, id := range ids {
@@ -153,8 +179,8 @@ func NewServer(m *Manager) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		if req.Show && time.Now().Unix()-atomic.LoadInt64(&lastUI) > 5 {
-			go openUI()
+		if req.Show {
+			go raiseMain()
 		}
 		if m.Settings().Popup != "off" {
 			go showDownloadWindow(d.ID)
@@ -201,6 +227,8 @@ func NewServer(m *Manager) http.Handler {
 					openFile(d.Path())
 				}
 			}
+		case "show":
+			raiseMain()
 		case "pauseall", "resumeall":
 			for _, d := range m.List() {
 				if req.Action == "pauseall" {

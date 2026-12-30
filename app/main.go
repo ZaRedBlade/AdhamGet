@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const Version = "1.5.0"
+const Version = "1.6.0"
 
 func dataDir() string {
 	if d := os.Getenv("ADHAMGET_DATA"); d != "" {
@@ -112,17 +112,21 @@ func main() {
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", Port))
 	if err != nil {
-		// already running: just show the window
+		// Another AdhamGet is already running on this port: ask it to show its window.
+		logInfo("AdhamGet is already running on port %d", Port)
 		if !*noui {
-			openUI()
+			raiseExisting()
 		}
 		return
 	}
-	if !*noui {
-		go func() { time.Sleep(300 * time.Millisecond); openUI() }()
+	go func() {
+		srv := &http.Server{Handler: NewServer(m)}
+		if err := srv.Serve(ln); err != nil {
+			logWarn("local API stopped: %v", err)
+		}
+	}()
+	if *noui {
+		select {} // the API and the downloads keep running without a window
 	}
-	srv := &http.Server{Handler: NewServer(m)}
-	if err := srv.Serve(ln); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-	}
+	runUI(m)
 }
